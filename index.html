@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Amigo secreto</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#e6f6fa;--g:linear-gradient(180deg,#8fd8f0 0,#d4f1f8 240px,#fdf0cf 100%);--card:rgba(255,255,255,.9);--tx:#0e3b4a;--mut:#4f7886;--ac:#e8553f;--on:#fff;--bd:#bfe3ec;--sh:0 8px 24px rgba(14,90,120,.18);--sun:radial-gradient(#fff6b0,#ffd54a);--glow:#ffd54a;--wave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 80'%3E%3Cpath d='M0 40 Q75 0 150 40 T300 40 T450 40 T600 40 V80 H0Z' fill='%2340b8d8'/%3E%3C/svg%3E")}
+@media (prefers-color-scheme:dark){:root{--bg:#07222e;--g:linear-gradient(180deg,#0b3a52 0,#07222e 260px,#2b2a1f 100%);--card:rgba(12,48,64,.9);--tx:#e6f7fb;--mut:#8fc0cf;--ac:#ff8a6b;--on:#2a0f08;--bd:#1d5568;--sh:0 8px 24px rgba(0,0,0,.45);--sun:radial-gradient(#ffffff,#d9e6f2);--glow:#9ec9ff;--wave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 80'%3E%3Cpath d='M0 40 Q75 0 150 40 T300 40 T450 40 T600 40 V80 H0Z' fill='%231f7f9c'/%3E%3C/svg%3E");color-scheme:dark}}
+*{box-sizing:border-box}
+html{height:100%}
+body{margin:0;min-height:100%;background:var(--g) fixed;color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.45;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+body::before{content:"";position:fixed;top:-50px;right:-50px;width:150px;height:150px;border-radius:50%;background:var(--sun);box-shadow:0 0 70px var(--glow);opacity:.85;pointer-events:none}
+body::after{content:"";position:fixed;left:0;right:0;bottom:0;height:80px;background:var(--wave) repeat-x bottom/600px 80px;opacity:.6;pointer-events:none}
+main{position:relative;z-index:1;max-width:520px;margin:0 auto;padding:24px 18px 120px}
+h1{font-size:1.7rem;margin:.2em 0 .1em;text-align:center}
+.sub{color:var(--mut);text-align:center;margin:0 0 20px}
+.emoji{font-size:3rem;text-align:center;display:block}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:20px;box-shadow:var(--sh);margin-bottom:16px;backdrop-filter:blur(4px)}
+label{display:block;font-weight:600;margin:12px 0 6px}
+input,textarea{width:100%;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:12px}
+textarea{min-height:150px;resize:vertical}
+button{font:inherit;cursor:pointer;border:0;border-radius:999px;padding:14px 18px;font-weight:700;background:var(--ac);color:var(--on);width:100%;margin-top:10px}
+button.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+button.link{background:none;color:var(--mut);width:auto;padding:8px;font-weight:500;text-decoration:underline;border-radius:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.grid button{background:var(--card);color:var(--tx);border:1px solid var(--bd);box-shadow:var(--sh);padding:18px 10px;margin:0;overflow-wrap:anywhere;border-radius:18px}
+.big{font-size:2rem;font-weight:800;text-align:center;color:var(--ac);margin:14px 0;overflow-wrap:anywhere}
+.note{background:var(--card);border:1px dashed var(--bd);border-radius:12px;padding:10px 12px;color:var(--mut);margin:12px 0;text-align:center}
+.err{color:var(--ac);margin:10px 0;text-align:center;font-weight:600}
+.c{text-align:center}
+.hint{color:var(--mut);font-size:.9rem;margin:8px 0 0}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script id="game" type="application/json">null</script>
+<script>
+const SRC='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
+const app=document.getElementById('app');
+const b64=s=>btoa(unescape(encodeURIComponent(s)));
+const unb64=s=>decodeURIComponent(escape(atob(s)));
+const enc=s=>b64(Array.from(s).reverse().join(''));
+const dec=t=>Array.from(unb64(t)).reverse().join('');
+const toUrl=s=>b64(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const fromUrl=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return unb64(s)};
+
+function loadGame(){
+ try{const m=location.hash.match(/^#j=(.+)$/);if(m)return JSON.parse(fromUrl(m[1]))}catch(e){}
+ try{return JSON.parse(document.getElementById('game').textContent)}catch(e){return null}
+}
+let GAME=loadGame(),forceSetup=false;
+window.addEventListener('hashchange',()=>{GAME=loadGame();render()});
+
+function h(tag,attrs,...kids){const e=document.createElement(tag);for(const k in(attrs||{})){if(k==='on')for(const ev in attrs.on)e.addEventListener(ev,attrs.on[ev]);else if(k==='cls')e.className=attrs[k];else e.setAttribute(k,attrs[k])}
+ kids.flat().forEach(c=>e.append(c instanceof Node?c:document.createTextNode(c)));return e}
+function draw(names){let t;do{t=names.slice();for(let i=t.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[t[i],t[j]]=[t[j],t[i]]}}while(t.some((x,i)=>x===names[i]));return t}
+const jsonOf=g=>JSON.stringify(g).replace(/</g,'\\u003c');
+const linkOf=g=>location.href.split('#')[0]+'#j='+toUrl(JSON.stringify(g));
+function fileOf(g){return SRC.replace(/(<script id="game"[^>]*>)[\s\S]*?(<\/script>)/,(m,a,b)=>a+jsonOf(g)+b)}
+
+function render(view,name){
+ app.replaceChildren();
+ if(view==='share')return share(name);
+ if(!GAME||forceSetup)return setup();
+ if(view==='confirm')return confirmView(name);
+ if(view==='reveal')return reveal(name);
+ list();
+}
+
+function setup(){
+ const t=h('input',{placeholder:'Ej. Amigo secreto de la familia',maxlength:'60'});
+ const n=h('input',{placeholder:'Ej. Presupuesto $30.000, entrega el 24 de diciembre',maxlength:'120'});
+ const ta=h('textarea',{placeholder:'Un nombre por línea\nAna\nLuis\nMaría\nPedro'});
+ const e=h('div',{cls:'err'});
+ const b=h('button',{},'Sortear');
+ b.addEventListener('click',()=>{
+  const names=[...new Set(ta.value.split('\n').map(s=>s.trim()).filter(Boolean))];
+  if(names.length<3){e.textContent='Escribe al menos 3 nombres distintos.';return}
+  const t2=draw(names);
+  const g={title:t.value.trim()||'Amigo secreto',note:n.value.trim(),p:names.map((x,i)=>({n:x,t:enc(t2[i])}))};
+  forceSetup=false;render('share',g);
+ });
+ app.append(h('span',{cls:'emoji'},'🏖️'),h('h1',{},'Amigo secreto'),h('p',{cls:'sub'},'Escribe los nombres, sortea y comparte el enlace con todos. No hace falta cuenta de nada.'),
+  h('div',{cls:'card'},h('label',{},'Título'),t,h('label',{},'Nota para todos (opcional)'),n,h('label',{},'Participantes'),ta,e,b));
+ if(GAME&&forceSetup)app.append(h('p',{cls:'c'},h('button',{cls:'link',on:{click:()=>{forceSetup=false;render()}}},'Cancelar')));
+}
+
+function share(g){
+ const real=/^https?:$/.test(location.protocol);
+ const link=linkOf(g);
+ const msg=h('div',{cls:'hint c'});
+ const mkFile=()=>new File([fileOf(g)],'amigo-secreto.html',{type:'text/html'});
+ const download=()=>{const a=h('a',{href:URL.createObjectURL(mkFile()),download:'amigo-secreto.html'});document.body.append(a);a.click();a.remove();msg.textContent='Si no se descargó, tu visor lo bloquea: abre esta página en el navegador (Chrome) y repite.'};
+ const sendFile=h('button',{},'Enviar archivo con el sorteo…');
+ sendFile.addEventListener('click',async()=>{
+  try{const f=mkFile();if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:g.title});return}}catch(e){if(e&&e.name==='AbortError')return}
+  download();
+ });
+ const dl=h('button',{cls:'sec'},'Descargar archivo');dl.addEventListener('click',download);
+ const kids=[];
+ if(real){
+  const inp=h('textarea',{readonly:'readonly',style:'min-height:90px;font-size:.85rem;word-break:break-all'});
+  inp.value=link;
+  const pick=()=>{inp.focus();inp.select();inp.setSelectionRange(0,inp.value.length)};
+  inp.addEventListener('focus',pick);inp.addEventListener('click',pick);
+  const legacy=()=>{try{pick();return document.execCommand('copy')}catch(e){return false}};
+  const cp=h('button',{},'Copiar enlace');
+  cp.addEventListener('click',async()=>{let ok=false;try{await navigator.clipboard.writeText(link);ok=true}catch(e){ok=legacy()}
+   msg.textContent=ok?'Enlace copiado.':'Mantén presionado el texto y elige Copiar.';if(!ok)pick()});
+  kids.push(inp,cp);
+  if(navigator.share){const sh=h('button',{cls:'sec'},'Compartir enlace…');sh.addEventListener('click',()=>{navigator.share({title:g.title,url:link}).catch(()=>{})});kids.push(sh)}
+  kids.push(h('div',{style:'height:6px'}),dl);
+ }else{
+  kids.push(h('p',{cls:'hint'},'Desde aquí no se puede crear un enlace web real (esta página no está en internet). Envía el archivo: cada persona lo abre en su celular, elige su nombre y ve a quién le toca.'),sendFile,dl);
+ }
+ kids.push(msg);
+ app.append(h('span',{cls:'emoji'},'🌴'),h('h1',{},'¡Sorteo hecho!'),
+  h('p',{cls:'sub'},real?'Comparte el enlace o el archivo. Cada persona elige su nombre y ve a quién le toca; puede abrirlo varias veces para cambiar de persona.':'Ahora envía el archivo a los participantes.'),
+  h('div',{cls:'card'},kids),
+  h('button',{cls:'sec',on:{click:()=>{GAME=g;if(real)history.replaceState(null,'','#j='+toUrl(JSON.stringify(g)));render()}}},'Ir a la lista de nombres'),
+  h('p',{cls:'hint c'},'Ojo: si quieres que sea sorpresa para ti, no abras tu propio nombre.'));
+}
+
+function list(){
+ app.append(h('span',{cls:'emoji'},'🏖️'),h('h1',{},GAME.title),h('p',{cls:'sub'},'Toca tu nombre para descubrir a quién le regalas.'));
+ if(GAME.note)app.append(h('div',{cls:'note'},GAME.note));
+ app.append(h('div',{cls:'grid'},GAME.p.map(p=>h('button',{on:{click:()=>render('confirm',p.n)}},p.n))));
+ app.append(h('p',{cls:'c',style:'margin-top:24px'},h('button',{cls:'link',on:{click:()=>{forceSetup=true;render()}}},'Crear un sorteo nuevo')));
+}
+
+function confirmView(name){
+ app.append(h('span',{cls:'emoji'},'🐚'),h('h1',{},'¿Eres '+name+'?'),
+  h('p',{cls:'sub'},'Asegúrate de que nadie más esté mirando tu pantalla.'),
+  h('div',{cls:'card'},h('button',{on:{click:()=>render('reveal',name)}},'Sí, soy '+name),h('button',{cls:'sec',on:{click:()=>render()}},'No, volver a la lista')));
+}
+
+function reveal(name){
+ const p=GAME.p.find(x=>x.n===name);const target=dec(p.t);
+ const out=h('div',{cls:'big'},'¿…?');
+ const show=h('button',{},'Mostrar mi amigo secreto');
+ show.addEventListener('click',()=>{out.textContent=target;show.remove()});
+ app.append(h('span',{cls:'emoji'},'☀️'),h('h1',{},'Hola, '+name),h('p',{cls:'sub'},'Tu amigo secreto es…'),
+  h('div',{cls:'card'},out,show,h('button',{cls:'sec',on:{click:()=>render()}},'Ocultar y cambiar de persona')));
+ if(GAME.note)app.append(h('div',{cls:'note'},GAME.note));
+}
+
+render();
+</script>
+</body>
+</html>
