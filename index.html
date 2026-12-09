@@ -25,6 +25,7 @@ button.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}
 button.link{background:none;color:var(--mut);width:auto;padding:8px;font-weight:500;text-decoration:underline;border-radius:8px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
 .grid button{background:var(--card);color:var(--tx);border:1px solid var(--bd);box-shadow:var(--sh);padding:18px 10px;margin:0;overflow-wrap:anywhere;border-radius:18px}
+.grid button.done{opacity:.6;cursor:default}
 .big{font-size:2rem;font-weight:800;text-align:center;color:var(--ac);margin:14px 0;overflow-wrap:anywhere}
 .note{background:var(--card);border:1px dashed var(--bd);border-radius:12px;padding:10px 12px;color:var(--mut);margin:12px 0;text-align:center}
 .err{color:var(--ac);margin:10px 0;text-align:center;font-weight:600}
@@ -45,6 +46,21 @@ const dec=t=>Array.from(unb64(t)).reverse().join('');
 const toUrl=s=>b64(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const fromUrl=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return unb64(s)};
 
+// Dirección de tu Realtime Database de Firebase (sin / al final)
+const DB_URL='https://amigo-secreto123-default-rtdb.firebaseio.com';
+const gid=()=>{let h1=0xdeadbeef,h2=0x41c6ce57;const t=JSON.stringify(GAME.p);for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}
+ h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+ return 'g'+(4294967296*(2097151&h2)+(h1>>>0)).toString(36)};
+async function getOpened(){
+ if(DB_URL){try{const r=await fetch(DB_URL+'/games/'+gid()+'/opened.json');const d=await r.json();return d?Object.keys(d).map(k=>+k.slice(1)):[]}catch(e){return null}}
+ try{return JSON.parse(localStorage.getItem(gid())||'[]')}catch(e){return []}
+}
+async function claim(i){
+ if(DB_URL){try{const r=await fetch(DB_URL+'/games/'+gid()+'/opened/p'+i+'.json',{method:'PUT',body:'true'});return r.ok?true:((r.status===401||r.status===403)?false:null)}catch(e){return null}}
+ const a=await getOpened();if(a.includes(i))return false;try{localStorage.setItem(gid(),JSON.stringify([...a,i]))}catch(e){}return true;
+}
+let timer=null;
+
 function loadGame(){
  try{const m=location.hash.match(/^#j=(.+)$/);if(m)return JSON.parse(fromUrl(m[1]))}catch(e){}
  try{return JSON.parse(document.getElementById('game').textContent)}catch(e){return null}
@@ -60,6 +76,7 @@ const linkOf=g=>location.href.split('#')[0]+'#j='+toUrl(JSON.stringify(g));
 function fileOf(g){return SRC.replace(/(<script id="game"[^>]*>)[\s\S]*?(<\/script>)/,(m,a,b)=>a+jsonOf(g)+b)}
 
 function render(view,name){
+ clearInterval(timer);
  app.replaceChildren();
  if(view==='share')return share(name);
  if(!GAME||forceSetup)return setup();
@@ -123,9 +140,12 @@ function share(g){
 }
 
 function list(){
- app.append(h('span',{cls:'emoji'},'🏖️'),h('h1',{},GAME.title),h('p',{cls:'sub'},'Toca tu nombre para descubrir a quién le regalas.'));
+ app.append(h('span',{cls:'emoji'},'🏖️'),h('h1',{},GAME.title),h('p',{cls:'sub'},'Toca tu nombre para descubrir a quién le regalas. Solo se puede ver una vez.'));
  if(GAME.note)app.append(h('div',{cls:'note'},GAME.note));
- app.append(h('div',{cls:'grid'},GAME.p.map(p=>h('button',{on:{click:()=>render('confirm',p.n)}},p.n))));
+ const btns=GAME.p.map((p,i)=>h('button',{on:{click:()=>{if(!btns[i].disabled)render('confirm',p.n)}}},p.n));
+ app.append(h('div',{cls:'grid'},btns));
+ const refresh=async()=>{const op=await getOpened();if(!op)return;btns.forEach((b,i)=>{const d=op.includes(i);b.disabled=d;b.className=d?'done':'';b.textContent=(d?'✓ ':'')+GAME.p[i].n})};
+ refresh();timer=setInterval(refresh,8000);
  app.append(h('p',{cls:'c',style:'margin-top:24px'},h('button',{cls:'link',on:{click:()=>{forceSetup=true;render()}}},'Crear un sorteo nuevo')));
 }
 
@@ -136,12 +156,19 @@ function confirmView(name){
 }
 
 function reveal(name){
- const p=GAME.p.find(x=>x.n===name);const target=dec(p.t);
+ const idx=GAME.p.findIndex(x=>x.n===name);const target=dec(GAME.p[idx].t);
  const out=h('div',{cls:'big'},'¿…?');
+ const msg=h('div',{cls:'hint c'});
  const show=h('button',{},'Mostrar mi amigo secreto');
- show.addEventListener('click',()=>{out.textContent=target;show.remove()});
- app.append(h('span',{cls:'emoji'},'☀️'),h('h1',{},'Hola, '+name),h('p',{cls:'sub'},'Tu amigo secreto es…'),
-  h('div',{cls:'card'},out,show,h('button',{cls:'sec',on:{click:()=>render()}},'Ocultar y cambiar de persona')));
+ show.addEventListener('click',async()=>{
+  show.disabled=true;show.textContent='Comprobando…';
+  const ok=await claim(idx);
+  if(ok===true){out.textContent=target;show.remove()}
+  else if(ok===false){out.textContent='🔒';show.remove();msg.textContent='Este nombre ya fue abierto antes.'}
+  else{show.disabled=false;show.textContent='Mostrar mi amigo secreto';msg.textContent='No hay conexión. Inténtalo de nuevo.'}
+ });
+ app.append(h('span',{cls:'emoji'},'☀️'),h('h1',{},'Hola, '+name),h('p',{cls:'sub'},'Solo puedes verlo una vez: anótalo.'),
+  h('div',{cls:'card'},out,show,msg,h('button',{cls:'sec',on:{click:()=>render()}},'Volver a la lista')));
  if(GAME.note)app.append(h('div',{cls:'note'},GAME.note));
 }
 
